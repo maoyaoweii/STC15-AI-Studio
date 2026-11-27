@@ -21,3 +21,10 @@ build/
 *.lst
 *.m51
 *.hex
+
+# Android mobile app build outputs
+mobile_app/third_party/
+mobile_app/.gradle/
+mobile_app/build/
+mobile_app/app/build/
+mobile_app/local.properties
