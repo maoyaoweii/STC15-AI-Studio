@@ -12,6 +12,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 import threading
 import tkinter as tk
 from tkinter import filedialog, messagebox, scrolledtext, ttk
@@ -19,6 +20,9 @@ import urllib.request
 
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 ROOT_DIR = os.path.dirname(APP_DIR)
+if ROOT_DIR not in sys.path:
+    sys.path.insert(0, ROOT_DIR)
+from agent.stc15_checker import check_stc15_code
 PROFILE_PATH = os.path.join(ROOT_DIR, "board_profile.json")
 BUILD_DIR = os.path.join(ROOT_DIR, "build_tmp")
 
@@ -294,15 +298,33 @@ class STC15StudioApp:
                 {"role": "system", "content": self._system_prompt()},
                 {"role": "user", "content": req},
             ]
-            max_rounds = 3 if with_compile_loop else 1
+            max_rounds = 4 if with_compile_loop else 1
             for r in range(1, max_rounds + 1):
-                self._log(f"\n[AI 第 {r}/{max_rounds} 轮] 正在生成 STC15W4K32S4 代码...")
+                self._log(f"\n[AI 第 {r}/{max_rounds} 轮] 正在生成/修复 STC15W4K32S4 代码...")
                 reply = self._call_llm(messages)
                 code = self._extract_code(reply)
                 self._set_code(code)
                 self._log(f"[AI] 生成完成 ({len(code)} 字符)。")
 
+                # 第 1 层：内置 STC15 静态硬件 & C89 规范检测（无需 Keil 也能秒检 9 类致命 Bug）
+                static_bugs = check_stc15_code(code)
+                if static_bugs:
+                    bug_txt = "\n".join(f"{i+1}. {b}" for i, b in enumerate(static_bugs))
+                    self._log(f"[静态检错] 发现 {len(static_bugs)} 个 STC15 规范/硬件问题：\n{bug_txt}")
+                    if with_compile_loop and r < max_rounds:
+                        messages.append({"role": "assistant", "content": f"```c\n{code}\n```"})
+                        messages.append({"role": "user", "content": f"代码检测发现以下问题，请一次性全部修复并输出完整 C51 代码：\n{bug_txt}"})
+                        continue
+                else:
+                    self._log("[静态检错] ✅ STC15 高阻态/引脚/AUXR/C89 规范全部通过！")
+
                 if not with_compile_loop:
+                    break
+
+                # 第 2 层：真实 Keil C51 编译检查（若本机已安装 Keil）
+                comp_path = self.profile.get("compiler", {}).get("c51_path", "")
+                if not os.path.exists(comp_path):
+                    self._log("[INFO] 当前电脑未安装 Keil C51，静态检测已通过，跳过 Keil 编译。")
                     break
 
                 self._log("[Keil C51] 正在自动编译检查...")
@@ -313,9 +335,9 @@ class STC15StudioApp:
 
                 err_lines = [ln for ln in log_txt.splitlines() if "ERROR" in ln or "WARNING" in ln]
                 summary = "\n".join(err_lines[:10]) if err_lines else log_txt[-400:]
-                self._log(f"[WARN] 编译报错，自动反馈给模型修复：\n{summary}")
+                self._log(f"[WARN] Keil 编译报错，自动喂回本地模型修复：\n{summary}")
                 messages.append({"role": "assistant", "content": f"```c\n{code}\n```"})
-                messages.append({"role": "user", "content": f"Keil C51 编译报错：\n{summary}\n请修复错误并输出完整 C 代码。"})
+                messages.append({"role": "user", "content": f"Keil C51 编译报错如下，请修复并输出完整 C51 代码：\n{summary}"})
         except Exception as e:
             self._log(f"[ERROR] 调用失败：{e}")
         finally:

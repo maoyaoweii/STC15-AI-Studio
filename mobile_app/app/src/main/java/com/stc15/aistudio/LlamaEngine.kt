@@ -147,6 +147,71 @@ object LlamaEngine {
         ok
     }
 
+    /** 手机端内置 STC15 静态硬件与 Keil C89 Bug 检测器（支持多轮自动自修复） */
+    fun checkStc15Bugs(code: String): List<String> {
+        val bugs = mutableListOf<String>()
+        if (!Regex("#include\\s*<STC15\\.H>", RegexOption.IGNORE_CASE).containsMatchIn(code)) {
+            bugs.add("缺少 #include <STC15.H>")
+        }
+        if (Regex("for\\s*\\(\\s*(int|unsigned|char)\\s+").containsMatchIn(code)) {
+            bugs.add("违反 Keil C51 (C89)：禁止在 for() 内声明变量")
+        }
+        if (code.count { it == '{' } != code.count { it == '}' } || !code.contains('{')) {
+            bugs.add("花括号不匹配，代码可能被截断")
+        }
+        if (Regex("\\b(P0|P0\\^)").containsMatchIn(code) && !(code.contains("P0M0") && code.contains("P0M1"))) {
+            bugs.add("使用了 P0 口但未初始化 P0M0=0x00; P0M1=0x00;")
+        }
+        if (Regex("\\b(P3|P3\\^)").containsMatchIn(code) && !(code.contains("P3M0") && code.contains("P3M1"))) {
+            bugs.add("使用了 P3 口但未初始化 P3M0=0x00; P3M1=0x00;")
+        }
+        if (Regex("\\b(P4|P4\\^)").containsMatchIn(code) && !Regex("P4M0\\s*=\\s*0x[fF]{2}").containsMatchIn(code)) {
+            bugs.add("使用了 P4 数码管位选但未设推挽 P4M0=0xFF; P4M1=0x00;")
+        }
+        if (code.contains("SCON") && (code.contains("TH1") || code.contains("TL1")) && !(code.contains("AUXR") && code.uppercase().contains("0XFE"))) {
+            bugs.add("串口 1 用 T1 必须清 AUXR.0 (AUXR &= 0xFE;)")
+        }
+        if (Regex("\\bP7\\b").containsMatchIn(code)) {
+            bugs.add("STC15W4K32S4 无 P7 口（LED7 应为 P0^7）")
+        }
+        return bugs
+    }
+
+    suspend fun generateWithAutoFix(
+        userPrompt: String,
+        maxRounds: Int = 3,
+        onStatus: (String) -> Unit,
+        onCodeChunk: (String, Boolean) -> Unit
+    ): String = withContext(Dispatchers.IO) {
+        val history = StringBuilder("<|im_start|>system\n$SYSTEM_PROMPT<|im_end|>\n")
+        var currentUser = userPrompt
+        var finalCode = ""
+        for (r in 1..maxRounds) {
+            onStatus("⚡ 第 $r/$maxRounds 轮：正在离线生成并检测 Bug...")
+            history.append("<|im_start|>user\n$currentUser<|im_end|>\n<|im_start|>assistant\n")
+            onCodeChunk("", true)
+            val reply = nativeGenerate(history.toString(), 1280, object : TokenCallback {
+                override fun onToken(token: String) {
+                    onCodeChunk(token, false)
+                }
+            })
+            history.append(reply).append("<|im_end|>\n")
+            val match = Regex("```(?:c|C)?\\s*\\n([\\s\\S]*?)```").find(reply)
+            finalCode = match?.groupValues?.get(1)?.trim() ?: reply.trim()
+
+            val bugs = checkStc15Bugs(finalCode)
+            if (bugs.isEmpty()) {
+                onStatus("✅ 第 $r 轮检测 0 Bug 通过！")
+                return@withContext finalCode
+            }
+            val bugReport = bugs.mapIndexed { idx, s -> "${idx + 1}. $s" }.joinToString("\n")
+            onStatus("🔧 发现 ${bugs.size} 个问题，第 ${r + 1} 轮自动修复中...")
+            currentUser = "代码检测发现以下问题，请一次性全部修复并输出完整 C51 代码：\n$bugReport"
+        }
+        onStatus("⚠️ 已达最大修复轮数，请人工检查")
+        finalCode
+    }
+
     suspend fun generateCode(userPrompt: String, onToken: (String) -> Unit): String = withContext(Dispatchers.IO) {
         val chatml = "<|im_start|>system\n$SYSTEM_PROMPT<|im_end|>\n" +
             "<|im_start|>user\n$userPrompt<|im_end|>\n" +

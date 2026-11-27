@@ -218,12 +218,15 @@ fun STC15MobileScreen() {
                     scope.launch {
                         isGenerating = true
                         outputCode = ""
-                        statusText = "⚡ 正在离线生成 Keil C51 代码..."
-                        LlamaEngine.generateCode(promptInput) { tok ->
-                            outputCode += tok
-                        }
+                        LlamaEngine.generateWithAutoFix(
+                            userPrompt = promptInput,
+                            maxRounds = 3,
+                            onStatus = { st -> statusText = st },
+                            onCodeChunk = { tok, reset ->
+                                if (reset) outputCode = "" else outputCode += tok
+                            }
+                        )
                         isGenerating = false
-                        statusText = "✅ 生成完成！"
                     }
                 },
                 enabled = !isGenerating && !isLoadingModel,
