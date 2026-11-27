@@ -1,0 +1,30 @@
+{
+  "board_name": "FM-15 V2.0 (STC15W4K32S4 Series)",
+  "mcu": "STC15W4K32S4",
+  "arch": "8051 (1T Enhanced, PDIP40, 38 I/O)",
+  "crystal_mhz": 11.0592,
+  "alt_crystal_mhz": 12.0,
+  "header": "#include <STC15.H>",
+  "compiler": {
+    "type": "keil_c51",
+    "c51_path": "C:\\Keil_v5\\C51\\BIN\\C51.exe",
+    "bl51_path": "C:\\Keil_v5\\C51\\BIN\\BL51.exe",
+    "oh51_path": "C:\\Keil_v5\\C51\\BIN\\OH51.exe",
+    "standard": "Keil C51 (C89: local variables declared at top of block; must init PnM0/PnM1 since PWM pins default to high-Z)"
+  },
+  "flasher": {
+    "tool": "stcgal",
+    "protocol": "stc15",
+    "port": "COM5",
+    "baudrate": 115200,
+    "auto_reset": false
+  },
+  "peripherals": {
+    "led_8bit": "P0^0~P0^7 (D0~D7, active low: 0=ON, 1=OFF; J3 jumper; NOTE P0.6/P0.7 default high-Z, set P0M0=0x00; P0M1=0x00)",
+    "rgb_led": "common anode VCC: GREEN=P3^5, RED=P3^6, BLUE=P3^7 (active low; NOTE P3.7 default high-Z, set P3M0=0x00; P3M1=0x00)",
+    "keys_4": "active low to GND: S2=P3^0(RxD), S3=P3^1(TxD), S4=P3^2(INT0, interrupt 0), S5=P3^3(INT1, interrupt 2)",
+    "seg_4digit": "common anode DG1: segments a~dp on P2 (0=ON), digit selects COM1=P4^1, COM2=P4^2, COM3=P4^4, COM4=P4^5 (PNP active low; set P4M0=0xFF; P4M1=0x00 push-pull)",
+    "uart1": "RxD=P3^0, TxD=P3^1, interrupt 4; AUXR reset=0x01 (S1ST2=1 default T2, clear AUXR&=0xFE to use T1)",
+    "timers": "T0(interrupt 1), T1(interrupt 3), T2; Mode 0 on STC15 is 16-bit auto-reload; AUXR.7=T0x12, AUXR.6=T1x12"
+  }
+}

@@ -1,0 +1,23 @@
+# Model weights & large binaries (upload GGUF to GitHub Releases / ModelScope)
+*.gguf
+*.bin
+*.safetensors
+models/
+stc15_05b_*/
+stc15_15b_*/
+stc89c52_*/
+llama.cpp/
+llama-server.exe
+
+# Build & Python caches
+build_tmp/
+__pycache__/
+*.pyc
+*.pyo
+dist/
+build/
+*.spec
+*.obj
+*.lst
+*.m51
+*.hex
