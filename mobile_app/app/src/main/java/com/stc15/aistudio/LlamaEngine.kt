@@ -168,11 +168,17 @@ object LlamaEngine {
         if (Regex("\\b(P4|P4\\^)").containsMatchIn(code) && !Regex("P4M0\\s*=\\s*0x[fF]{2}").containsMatchIn(code)) {
             bugs.add("使用了 P4 数码管位选但未设推挽 P4M0=0xFF; P4M1=0x00;")
         }
-        if (code.contains("SCON") && (code.contains("TH1") || code.contains("TL1")) && !(code.contains("AUXR") && code.uppercase().contains("0XFE"))) {
-            bugs.add("串口 1 用 T1 必须清 AUXR.0 (AUXR &= 0xFE;)")
+        if (code.contains("SCON") && (code.contains("TH1") || code.contains("TL1"))) {
+            val hasAuxr = Regex("AUXR\\s*(&=\\s*(0x[fF][eE]|~0x01|~1)|=\\s*(0x00|0)\\s*;)").containsMatchIn(code)
+            if (!hasAuxr) {
+                bugs.add("串口 1 用 T1 必须清 AUXR.0 (AUXR &= 0xFE;)")
+            }
         }
         if (Regex("\\bP7\\b").containsMatchIn(code)) {
             bugs.add("STC15W4K32S4 无 P7 口（LED7 应为 P0^7）")
+        }
+        if (!Regex("\\bmain\\s*\\(").containsMatchIn(code)) {
+            bugs.add("缺少主函数 void main(void)")
         }
         return bugs
     }
@@ -185,7 +191,8 @@ object LlamaEngine {
     ): String = withContext(Dispatchers.IO) {
         val history = StringBuilder("<|im_start|>system\n$SYSTEM_PROMPT<|im_end|>\n")
         var currentUser = userPrompt
-        var finalCode = ""
+        var bestCode = ""
+        var bestBugCount = 999
         for (r in 1..maxRounds) {
             onStatus("⚡ 第 $r/$maxRounds 轮：正在离线生成并检测 Bug...")
             history.append("<|im_start|>user\n$currentUser<|im_end|>\n<|im_start|>assistant\n")
@@ -197,19 +204,30 @@ object LlamaEngine {
             })
             history.append(reply).append("<|im_end|>\n")
             val match = Regex("```(?:c|C)?\\s*\\n([\\s\\S]*?)```").find(reply)
-            finalCode = match?.groupValues?.get(1)?.trim() ?: reply.trim()
+            val code = match?.groupValues?.get(1)?.trim() ?: reply.trim()
 
-            val bugs = checkStc15Bugs(finalCode)
+            val bugs = checkStc15Bugs(code)
+            // 防退化回滚：若修完 Bug 变多或代码异常缩短，保留历史最佳代码
+            if (bestCode.isNotEmpty() && (bugs.size > bestBugCount || code.length < bestCode.length * 0.4)) {
+                onStatus("🛡️ 第 $r 轮检测到修复退化，已自动回滚至最佳版本（剩余 ${bestBugCount} 个提示）")
+                onCodeChunk(bestCode, true)
+                return@withContext bestCode
+            }
+            if (bugs.size <= bestBugCount) {
+                bestBugCount = bugs.size
+                bestCode = code
+            }
             if (bugs.isEmpty()) {
                 onStatus("✅ 第 $r 轮检测 0 Bug 通过！")
-                return@withContext finalCode
+                return@withContext bestCode
             }
             val bugReport = bugs.mapIndexed { idx, s -> "${idx + 1}. $s" }.joinToString("\n")
             onStatus("🔧 发现 ${bugs.size} 个问题，第 ${r + 1} 轮自动修复中...")
             currentUser = "代码检测发现以下问题，请一次性全部修复并输出完整 C51 代码：\n$bugReport"
         }
-        onStatus("⚠️ 已达最大修复轮数，请人工检查")
-        finalCode
+        onStatus("⚠️ 已达最大修复轮数，已保留最佳版本")
+        onCodeChunk(bestCode, true)
+        bestCode
     }
 
     suspend fun generateCode(userPrompt: String, onToken: (String) -> Unit): String = withContext(Dispatchers.IO) {

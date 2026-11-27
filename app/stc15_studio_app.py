@@ -299,15 +299,28 @@ class STC15StudioApp:
                 {"role": "user", "content": req},
             ]
             max_rounds = 4 if with_compile_loop else 1
+            best_code = ""
+            best_bugs = 999
             for r in range(1, max_rounds + 1):
                 self._log(f"\n[AI 第 {r}/{max_rounds} 轮] 正在生成/修复 STC15W4K32S4 代码...")
                 reply = self._call_llm(messages)
                 code = self._extract_code(reply)
-                self._set_code(code)
                 self._log(f"[AI] 生成完成 ({len(code)} 字符)。")
 
-                # 第 1 层：内置 STC15 静态硬件 & C89 规范检测（无需 Keil 也能秒检 9 类致命 Bug）
+                # 第 1 层：内置 STC15 静态硬件 & C89 规范检测（无需 Keil 也能秒检 10 类致命 Bug）
                 static_bugs = check_stc15_code(code)
+
+                # 防退化回滚：若本轮修完后 Bug 反而变多或代码异常变短，自动回退保留历史最佳版本
+                if best_code and (len(static_bugs) > best_bugs or len(code) < len(best_code) * 0.4):
+                    self._log(f"[回滚保护] 第 {r} 轮修复发生退化（Bug {best_bugs}->{len(static_bugs)}），已自动回滚保留最佳代码。")
+                    code = best_code
+                    static_bugs = check_stc15_code(code)
+                    self._set_code(code)
+                    break
+                if len(static_bugs) <= best_bugs:
+                    best_bugs = len(static_bugs)
+                    best_code = code
+                self._set_code(code)
                 if static_bugs:
                     bug_txt = "\n".join(f"{i+1}. {b}" for i, b in enumerate(static_bugs))
                     self._log(f"[静态检错] 发现 {len(static_bugs)} 个 STC15 规范/硬件问题：\n{bug_txt}")

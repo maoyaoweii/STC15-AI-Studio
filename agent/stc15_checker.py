@@ -44,11 +44,18 @@ def check_stc15_code(code):
 
     # 8. 串口 1 使用 T1 (TH1/TL1 + SCON) 必须清 AUXR.0 (S1ST2=0)
     if "SCON" in code and ("TH1" in code or "TL1" in code):
-        if not ("AUXR" in code and ("0xFE" in code.upper() or "0xfe" in code)):
+        has_auxr_clear = bool(re.search(
+            r"AUXR\s*(?:&=\s*(?:0x[fF][eE]|~0x01|~1)|=\s*(?:0x00|0)\s*;)", code
+        ))
+        if not has_auxr_clear:
             bugs.append("串口 1 使用 T1 作波特率发生器时，因 STC15 的 AUXR 复位值为 0x01(默认 T2)，必须执行 AUXR &= 0xFE; 清零 S1ST2！")
 
     # 9. 禁止编造不存在的 P7 端口
     if re.search(r"\bP7\b", code):
         bugs.append("STC15W4K32S4 PDIP40 封装没有 P7 口，请勿使用 P7（LED7 应为 P0^7）。")
+
+    # 10. 必须包含 main 函数
+    if not re.search(r"\bmain\s*\(", code):
+        bugs.append("缺少主函数 void main(void)，请输出完整的 C51 源程序。")
 
     return bugs

@@ -16,6 +16,8 @@ DATA_DIR = os.path.join(BASE_DIR, "dataset")
 BASE_FILE = os.path.join(DATA_DIR, "stc15w4k32s4_sft.jsonl")
 BOOST_FILE = os.path.join(DATA_DIR, "weak_area_boost.jsonl")
 V5_FILE = os.path.join(DATA_DIR, "v5_multiturn_fix.jsonl")
+V6_FACTORY_FILE = os.path.join(DATA_DIR, "v6_factory_full.jsonl")
+V6_GITHUB_FILE = os.path.join(DATA_DIR, "v6_github_drivers.jsonl")
 EXTRA_FILE = os.path.join(DATA_DIR, "extra_llm.jsonl")
 OUT_FILE = os.path.join(DATA_DIR, "stc15w4k32s4_sft_merged.jsonl")
 
@@ -50,11 +52,15 @@ def main():
     base_items = load_jsonl(BASE_FILE)
     boost_items = load_jsonl(BOOST_FILE)
     v5_items = load_jsonl(V5_FILE)
+    v6_factory_items = load_jsonl(V6_FACTORY_FILE)
+    v6_github_items = load_jsonl(V6_GITHUB_FILE)
     extra_items = load_jsonl(EXTRA_FILE)
     seen = set()
     merged = []
-    for obj in base_items + boost_items + v5_items + extra_items:
-        key = obj["messages"][-2].get("content", "").strip() + f"__len{len(obj['messages'])}"
+    for obj in base_items + boost_items + v5_items + v6_factory_items + v6_github_items + extra_items:
+        # 用所有 user 消息拼接作为去重键，避免不同程序的多轮报错提示冲突
+        user_turns = "||".join(m.get("content", "").strip() for m in obj["messages"] if m.get("role") == "user")
+        key = user_turns + f"__len{len(obj['messages'])}"
         if key in seen:
             continue
         seen.add(key)
@@ -64,7 +70,11 @@ def main():
         for obj in merged:
             f.write(json.dumps(obj, ensure_ascii=False) + "\n")
 
-    print(f"Base: {len(base_items)} | Boost: {len(boost_items)} | V5: {len(v5_items)} | Extra LLM: {len(extra_items)} | Final Merged: {len(merged)} -> {OUT_FILE}")
+    print(
+        f"Base: {len(base_items)} | Boost: {len(boost_items)} | V5: {len(v5_items)} | "
+        f"V6_Factory: {len(v6_factory_items)} | V6_GitHub: {len(v6_github_items)} | "
+        f"Extra: {len(extra_items)} | Final Merged: {len(merged)} -> {OUT_FILE}"
+    )
 
 
 if __name__ == "__main__":
