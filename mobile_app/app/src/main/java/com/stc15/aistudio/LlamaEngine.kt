@@ -30,19 +30,19 @@ object LlamaEngine {
     val MODELS = listOf(
         ModelSpec(
             id = "0.5b",
-            displayName = "STC15-0.5B v4 (极速离线)",
-            fileName = "stc15w4k32s4-qwen05b-v4-q8_0.gguf",
-            sizeDesc = "507 MB · Q8_0 · 95%盲测",
+            displayName = "STC15-0.5B v9-Golden (极速离线)",
+            fileName = "stc15w4k32s4-qwen05b-v9-golden-q8_0.gguf",
+            sizeDesc = "507 MB · Q8_0 · 87.5%自然/100%挑战",
             tag = "推荐老机/秒出代码",
-            downloadUrl = "https://github.com/maoyaoweii/STC15-AI-Studio/releases/download/v1.0.0/stc15w4k32s4-qwen05b-v4-q8_0.gguf"
+            downloadUrl = "https://github.com/maoyaoweii/STC15-AI-Studio/releases/download/v9-golden/stc15w4k32s4-qwen05b-v9-golden-q8_0.gguf"
         ),
         ModelSpec(
             id = "1.5b",
-            displayName = "STC15-1.5B v2 (高精离线)",
-            fileName = "stc15w4k32s4-qwen15b-v2-q8_0.gguf",
-            sizeDesc = "1.6 GB · Q8_0 · 95%盲测",
-            tag = "复杂综合题更稳",
-            downloadUrl = "https://github.com/maoyaoweii/STC15-AI-Studio/releases/download/v1.0.0/stc15w4k32s4-qwen15b-v2-q8_0.gguf"
+            displayName = "STC15-1.5B v9-Golden (主力旗舰)",
+            fileName = "stc15w4k32s4-qwen15b-v9-golden-q8_0.gguf",
+            sizeDesc = "1.6 GB · Q8_0 · 91.7%单轮最高",
+            tag = "复杂综合题首选",
+            downloadUrl = "https://github.com/maoyaoweii/STC15-AI-Studio/releases/download/v9-golden/stc15w4k32s4-qwen15b-v9-golden-q8_0.gguf"
         )
     )
 

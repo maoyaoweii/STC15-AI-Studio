@@ -8,6 +8,9 @@ stc15_15b_*/
 stc89c52_*/
 llama.cpp/
 llama-server.exe
+tools/
+dataset/fm15_user_pack/
+*.zip
 
 # Build & Python caches
 build_tmp/
